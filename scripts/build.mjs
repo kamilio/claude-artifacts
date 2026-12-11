@@ -40,4 +40,3 @@ await build({
 await chmod("dist/claude-artifacts.mjs", 0o755);
 await chmod("dist/claude-artifacts-mcp.mjs", 0o755);
 await copyFile("src/artifact.css", "dist/artifact.css");
-await copyFile("src/mermaid.js", "dist/mermaid.js");

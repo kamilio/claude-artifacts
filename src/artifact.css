@@ -156,12 +156,12 @@ img {
   max-width: 100%;
 }
 
-.mermaid-diagram {
+.artifact-diagram {
   overflow-x: auto;
   margin: 1em 0;
 }
 
-.mermaid-diagram svg {
+.artifact-diagram img {
   display: block;
   margin: 0 auto;
 }

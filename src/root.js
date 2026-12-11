@@ -1,6 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { auth } from "./auth.js";
 import { artifactId, readArtifactFrame, frameRequest } from "./api.js";
 import { prepareWebsite } from "./build.js";
@@ -18,7 +17,6 @@ import { renderMarkdownHtml } from "toolcraft/design/render-markdown-html";
 const artifactCss = await readFile(new URL("./artifact.css", import.meta.url), "utf8");
 const artifactsGalleryUrl = "https://claude.ai/code/artifacts";
 const markdownHtmlOptions = { syntaxHighlight: true };
-const require = createRequire(import.meta.url);
 const codeLanguageByExtension = new Map([
   [".cjs", "js"],
   [".css", "css"],
@@ -112,11 +110,31 @@ function renderFrontmatterTable(frontmatter) {
 
 async function renderArtifactMarkdownHtml(source) {
   const { ast, frontmatter } = parse(source);
-  const html = [renderFrontmatterTable(frontmatter), renderHtml(ast, markdownHtmlOptions)].filter(Boolean).join("\n");
-  if (!html.includes('class="language-mermaid"')) return html;
-  const mermaid = await readFile(require.resolve("mermaid/dist/mermaid.min.js"), "utf8");
-  const render = await readFile(new URL("./mermaid.js", import.meta.url), "utf8");
-  return `${html}\n<script>${mermaid.replace(/<\/script/gi, "<\\/script")}</script>\n<script type="module">${render}</script>`;
+  const diagrams = [];
+  function visit(node) {
+    // Only generated diagram markup is raw HTML; authored HTML stays escaped.
+    if (node.type === "html") node.value = renderHtml(node, markdownHtmlOptions);
+    if (node.type === "code" && ["mermaid", "graphviz", "dot"].includes(node.lang)) diagrams.push(node);
+    for (const child of node.children ?? []) visit(child);
+  }
+  visit(ast);
+  for (const node of diagrams) {
+    let svg;
+    try {
+      if (node.lang === "mermaid") {
+        const { renderMermaidSvg } = await import("@poe-platform/safe-bash/commands/mmdc");
+        svg = renderMermaidSvg(node.value).svg;
+      } else {
+        const { parseDot, layoutGraph, renderSvg } = await import("@poe-platform/safe-bash/graphviz");
+        svg = renderSvg(layoutGraph(parseDot(node.value)));
+      }
+    } catch (error) {
+      throw new Error(`Cannot render ${node.lang} diagram: ${error.message}`);
+    }
+    node.type = "html";
+    node.value = `<figure class="artifact-diagram"><img alt="${node.lang === "mermaid" ? "Mermaid" : "Graphviz"} diagram" src="data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}"></figure>`;
+  }
+  return [renderFrontmatterTable(frontmatter), renderHtml(ast, { ...markdownHtmlOptions, allowRawHtml: true })].filter(Boolean).join("\n");
 }
 
 function fencedMarkdown(source, language) {

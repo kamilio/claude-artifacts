@@ -300,10 +300,10 @@ Open the artifact on Claude's website, choose **Share**, and enable organization
 access there. Updates without `--share` preserve that access. Retrying the same
 permission change through the CLI does not fix this restriction.
 
-Markdown files render fenced `mermaid` blocks as diagrams using the bundled
-Mermaid renderer. Published documents include the renderer and need no CDN.
-Invalid diagrams retain their source with an error message; ordinary code fences
-remain code.
+Markdown files render fenced `mermaid`, `graphviz`, and `dot` blocks using the
+implementations from `poe-platform/poe-code`, exported by `@poe-platform/safe-bash`.
+Diagrams become embedded SVG images before upload, with no browser runtime or CDN.
+Invalid diagrams fail before uploading; ordinary code fences remain code.
 
 ## Output
 
