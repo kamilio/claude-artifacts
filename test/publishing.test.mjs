@@ -24,7 +24,7 @@ test('CLI website create/update, persistent sharing defaults, overrides, and rec
     } else if (req.url === `/api/frame/perm/${id}` && req.method === 'GET') {
       res.end(JSON.stringify({ read: { mode, users: [] }, assignableReadModes: ['owner', 'org'], version: `perm-${revision}` }));
     } else if (req.url === `/api/frame/perm/${id}` && req.method === 'PATCH') {
-      if (failShare) { res.writeHead(403); res.end(JSON.stringify({ error: 'org_disabled' })); return; }
+      if (failShare) { res.writeHead(403); res.end(JSON.stringify({ error: 'org_disabled', ...(failShare === 'oauth_widen' ? { reason: 'oauth_widen' } : {}) })); return; }
       assert.equal(req.headers['if-match'], `perm-${revision}`);
       mode = body.read.mode; revision++;
       res.end(JSON.stringify({ read: { mode }, version: `perm-${revision}` }));
@@ -100,6 +100,12 @@ test('CLI website create/update, persistent sharing defaults, overrides, and rec
     assert.match(failed.text, /Published https:\/\/claude.ai\/code\/artifact\//);
     assert.match(failed.text, /claude-artifacts share/);
     assert.match(failed.text, /do not create another artifact/);
+    failShare = 'oauth_widen';
+    const denied = await run(['create', site]);
+    assert.notEqual(denied.code, 0);
+    assert.match(denied.text, /Share menu on Claude's website/);
+    assert.match(denied.text, /updates without --share preserve that access/);
+    assert.doesNotMatch(denied.text, /Retry with claude-artifacts share/);
     const failedSite = join(dir, 'failed-share'); await mkdir(failedSite);
     await writeFile(join(failedSite, 'index.html'), '<!doctype html><p>Saved target</p>');
     await ok(['init', failedSite, '--share', 'org']);

@@ -36,9 +36,22 @@ test('HTML inside source code stays escaped code rather than executable HTML', (
   publishFile('template.js', 'const page = `<!doctype html><html><script>alert("example")</script></html>`;', async (publish, requests) => {
     await publish();
     const { content } = JSON.parse(requests[0].body);
+    assert.ok(!content.includes('class="mermaid-diagram"'));
+    assert.ok(content.length < 20_000, 'ordinary documents do not embed the diagram runtime');
     assert.ok(content.includes('<code class="language-js">'));
     assert.ok(!content.includes('<script>alert('));
     assert.ok(content.includes('&lt;script&gt;'));
+  }));
+
+test('Markdown Mermaid fences include a self-contained renderer and preserve ordinary code', () =>
+  publishFile('diagrams.md', '# Plan\n\n```mermaid\nflowchart LR\n A[Write] --> B[Publish]\n```\n\n```js\nconst mermaid = "example";\n```', async (publish, requests) => {
+    await publish();
+    const { content } = JSON.parse(requests[0].body);
+    assert.ok(content.includes('<code class="language-mermaid">'));
+    assert.ok(content.includes('mermaid.initialize('));
+    assert.ok(content.includes('securityLevel: "strict"'));
+    assert.ok(content.includes('<code class="language-js">'));
+    assert.ok(!content.includes('<script src='), 'rendering does not require a CDN');
   }));
 
 test('single-file uploads reject invalid UTF-8 without contacting the API', () =>
