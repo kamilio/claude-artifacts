@@ -155,3 +155,13 @@ hr {
 img {
   max-width: 100%;
 }
+
+.mermaid-diagram {
+  overflow-x: auto;
+  margin: 1em 0;
+}
+
+.mermaid-diagram svg {
+  display: block;
+  margin: 0 auto;
+}

@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
+import { createRequire } from "node:module";
 import { auth } from "./auth.js";
 import { artifactId, frameRequest } from "./api.js";
 import { prepareWebsite } from "./build.js";
@@ -17,6 +18,7 @@ import { renderMarkdownHtml } from "toolcraft/design/render-markdown-html";
 const artifactCss = await readFile(new URL("./artifact.css", import.meta.url), "utf8");
 const artifactsGalleryUrl = "https://claude.ai/code/artifacts";
 const markdownHtmlOptions = { syntaxHighlight: true };
+const require = createRequire(import.meta.url);
 const codeLanguageByExtension = new Map([
   [".cjs", "js"],
   [".css", "css"],
@@ -108,9 +110,13 @@ function renderFrontmatterTable(frontmatter) {
   return rows === "" ? "" : `<table class="frontmatter"><tbody>${rows}</tbody></table>`;
 }
 
-function renderArtifactMarkdownHtml(source) {
+async function renderArtifactMarkdownHtml(source) {
   const { ast, frontmatter } = parse(source);
-  return [renderFrontmatterTable(frontmatter), renderHtml(ast, markdownHtmlOptions)].filter(Boolean).join("\n");
+  const html = [renderFrontmatterTable(frontmatter), renderHtml(ast, markdownHtmlOptions)].filter(Boolean).join("\n");
+  if (!html.includes('class="language-mermaid"')) return html;
+  const mermaid = await readFile(require.resolve("mermaid/dist/mermaid.min.js"), "utf8");
+  const render = await readFile(new URL("./mermaid.js", import.meta.url), "utf8");
+  return `${html}\n<script>${mermaid.replace(/<\/script/gi, "<\\/script")}</script>\n<script type="module">${render}</script>`;
 }
 
 function fencedMarkdown(source, language) {
@@ -126,7 +132,7 @@ async function artifactContent(path, kind, language) {
   try { source = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
   catch { throw new Error("Single-file uploads must be UTF-8 text. To publish binary assets, include them in a website directory."); }
   if (kind === "markdown") {
-    return pageHtml(renderArtifactMarkdownHtml(source));
+    return pageHtml(await renderArtifactMarkdownHtml(source));
   }
   if (kind === "html") return /<!doctype\s+html/i.test(source) || /<html[\s>]/i.test(source) ? source : pageHtml(source);
   return pageHtml(renderMarkdownHtml(fencedMarkdown(source, language ?? "text"), markdownHtmlOptions));
@@ -191,7 +197,12 @@ async function publishDirect(path, kind, language, slug, title, favicon = "*", l
   let shareMode;
   if (requestedShare !== undefined) {
     try { shareMode = await setArtifactSharing(frameRequest, responseSlug, requestedShare); }
-    catch (error) { throw new Error(`Published https://claude.ai/code/artifact/${responseSlug} (version ${version}), but ${requestedShare} sharing failed: ${error.message}. Retry with claude-artifacts share ${responseSlug} --share ${requestedShare}; do not create another artifact.`); }
+    catch (error) {
+      const recovery = error.reason === "oauth_widen"
+        ? "This OAuth login cannot grant broader access. Open the artifact's Share menu on Claude's website and choose organization access. Subsequent updates without --share preserve that access"
+        : `Retry with claude-artifacts share ${responseSlug} --share ${requestedShare}`;
+      throw new Error(`Published https://claude.ai/code/artifact/${responseSlug} (version ${version}), but ${requestedShare} sharing failed: ${error.message}. ${recovery}; do not create another artifact.`);
+    }
   }
   return {
     artifact_url: `https://claude.ai/code/artifact/${responseSlug}`,

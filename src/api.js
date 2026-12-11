@@ -38,7 +38,11 @@ export async function frameRequest(method, path, body, headers = {}) {
   try { responseBody = text === "" ? null : JSON.parse(text); }
   catch { throw new Error(`${method} ${path} HTTP ${response.status}: non-JSON response`); }
   if (response.status === 409 && responseBody?.["conflict"] === true) throw new Error(`conflict: live version is ${responseBody["live"]}`);
-  if (response.status < 200 || response.status >= 300) throw new Error(`${method} ${path} ${response.status}: ${JSON.stringify(responseBody)}`);
+  if (response.status < 200 || response.status >= 300) {
+    const error = new Error(`${method} ${path} ${response.status}: ${JSON.stringify(responseBody)}`);
+    error.reason = responseBody?.reason;
+    throw error;
+  }
   return responseBody;
 }
 

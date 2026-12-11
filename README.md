@@ -294,8 +294,16 @@ sharing depends on your account and organization policy. Audience changes preser
 the artifact's existing organization access level and editor permissions.
 
 Publishing and sharing are separate API operations. If sharing fails after a
-successful upload, the error includes the artifact URL and a `share` command to
-retry, so you can finish sharing without creating a duplicate.
+successful upload, keep the artifact URL; do not create another copy. An
+`oauth_widen` rejection means this OAuth login cannot grant broader access.
+Open the artifact on Claude's website, choose **Share**, and enable organization
+access there. Updates without `--share` preserve that access. Retrying the same
+permission change through the CLI does not fix this restriction.
+
+Markdown files render fenced `mermaid` blocks as diagrams using the bundled
+Mermaid renderer. Published documents include the renderer and need no CDN.
+Invalid diagrams retain their source with an error message; ordinary code fences
+remain code.
 
 ## Output
 
