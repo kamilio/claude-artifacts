@@ -208,9 +208,9 @@ async function publishDirect(path, kind, language, slug, title, favicon = "*", l
     artifact_url: `https://claude.ai/code/artifact/${responseSlug}`,
     artifact_id: responseSlug,
     version,
-    read: responseBody["read"],
-    shared: shareMode !== undefined ? shareMode !== "owner" : responseBody["shared"],
-    share_mode: shareMode ?? responseBody["read"],
+    ...(responseBody["read"] !== undefined ? { read: responseBody["read"] } : {}),
+    ...(shareMode !== undefined || responseBody["shared"] !== undefined ? { shared: shareMode !== undefined ? shareMode !== "owner" : responseBody["shared"] } : {}),
+    ...(shareMode !== undefined || responseBody["read"] !== undefined ? { share_mode: shareMode ?? responseBody["read"] } : {}),
     ...(kind === "website" ? { files: Object.keys(payload.manifest), publish_path: prepared.path, built: prepared.built, ...(prepared.built ? { framework: prepared.framework, package_manager: prepared.package_manager } : {}) } : {}),
   };
 }
