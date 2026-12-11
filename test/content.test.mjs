@@ -36,23 +36,35 @@ test('HTML inside source code stays escaped code rather than executable HTML', (
   publishFile('template.js', 'const page = `<!doctype html><html><script>alert("example")</script></html>`;', async (publish, requests) => {
     await publish();
     const { content } = JSON.parse(requests[0].body);
-    assert.ok(!content.includes('class="mermaid-diagram"'));
+    assert.ok(!content.includes('class="artifact-diagram"'));
     assert.ok(content.length < 20_000, 'ordinary documents do not embed the diagram runtime');
     assert.ok(content.includes('<code class="language-js">'));
     assert.ok(!content.includes('<script>alert('));
     assert.ok(content.includes('&lt;script&gt;'));
   }));
 
-test('Markdown Mermaid fences include a self-contained renderer and preserve ordinary code', () =>
-  publishFile('diagrams.md', '# Plan\n\n```mermaid\nflowchart LR\n A[Write] --> B[Publish]\n```\n\n```js\nconst mermaid = "example";\n```', async (publish, requests) => {
+test('poe-code renders Mermaid and Graphviz fences as embedded SVG without scripts', () =>
+  publishFile('diagrams.md', '# Plan\n\n```mermaid\nflowchart LR\n A[Write] --> B[Publish]\n```\n\n```graphviz\ndigraph { Write -> Publish; }\n```\n\n```dot\ngraph { Read -- Review; }\n```\n\n```js\nconst mermaid = "example";\n```\n\n<script>alert("authored HTML")</script>', async (publish, requests) => {
     await publish();
     const { content } = JSON.parse(requests[0].body);
-    assert.ok(content.includes('<code class="language-mermaid">'));
-    assert.ok(content.includes('mermaid.initialize('));
-    assert.ok(content.includes('securityLevel: "strict"'));
+    const images = [...content.matchAll(/src="data:image\/svg\+xml;base64,([^"]+)"/g)].map(match => Buffer.from(match[1], 'base64').toString());
+    assert.equal(images.length, 3);
+    for (const svg of images) assert.ok(svg.startsWith('<svg'));
+    assert.ok(images[0].includes('Publish'));
+    assert.ok(images[1].includes('Publish'));
+    assert.ok(images[2].includes('Review'));
     assert.ok(content.includes('<code class="language-js">'));
-    assert.ok(!content.includes('<script src='), 'rendering does not require a CDN');
+    assert.ok(!content.includes('<script'), 'published Markdown contains no runtime or authored script');
+    assert.ok(content.includes('&lt;script&gt;'));
   }));
+
+for (const lang of ['mermaid', 'graphviz', 'dot']) {
+  test(`invalid ${lang} diagrams fail before uploading`, () =>
+    publishFile('invalid.md', '```' + lang + '\nthis is invalid\n```', async (publish, requests) => {
+      await assert.rejects(publish(), /Cannot render .* diagram/);
+      assert.equal(requests.length, 0);
+    }));
+}
 
 test('single-file uploads reject invalid UTF-8 without contacting the API', () =>
   publishFile('invalid.txt', Buffer.from([0xff]), async (publish, requests) => {
